@@ -1,0 +1,66 @@
+name: Bundle Size Analysis
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - ".github/workflows/bundle-analysis.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - ".github/workflows/bundle-analysis.yml"
+  workflow_dispatch:
+
+jobs:
+  analyze-bundle:
+    name: Build & Analyze Frontend Bundle
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Build production bundle with source maps
+        working-directory: frontend
+        env:
+          CI: "false"
+          GENERATE_SOURCEMAP: "true"
+          INLINE_RUNTIME_CHUNK: "false"
+        run: npm run build
+
+      - name: Run source-map-explorer (HTML & JSON reports)
+        working-directory: frontend
+        run: |
+          npm run analyze:html
+          npm run analyze:json
+
+      - name: Record bundle sizes in job summary
+        working-directory: frontend
+        run: |
+          echo "## Frontend Production Bundle Sizes" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          ls -lh build/static/js/*.js build/static/css/*.css >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload source-map-explorer report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-analysis-report
+          path: |
+            frontend/build/bundle-report.html
+            frontend/build/bundle-report.json
+          retention-days: 14
